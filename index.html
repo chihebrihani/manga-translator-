@@ -1,0 +1,275 @@
+﻿<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Manga Translator</title>
+  <link rel="stylesheet" href="/static/styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <aside class="sidebar">
+      <div class="sidebar-top">
+        <div class="brand-header">
+          <span>Manga Translator</span>
+        </div>
+
+        <div>
+          <div class="section-label">
+            <span>Manga Images</span>
+            <span class="counter" id="fileCounter">0 / 10</span>
+          </div>
+
+          <label class="dropzone" id="dropzone">
+            <input type="file" id="fileInput" accept=".jpg,.jpeg,.png,.webp,image/*" multiple />
+            <div class="drop-icon">☁</div>
+            <div class="drop-title">Drag or upload manga images</div>
+            <div class="drop-sub">JPG, PNG, WEBP · multiple pages supported · up to 10 images</div>
+          </label>
+
+          <div class="selected-list" id="selectedList"></div>
+        </div>
+
+        <div>
+          <div class="section-label">
+            <span>No pictures? Try these:</span>
+          </div>
+          <div class="samples-grid" id="samplesGrid"></div>
+        </div>
+
+        <div>
+          <div class="section-label">
+            <label for="targetLang">Translate To</label>
+          </div>
+          <select id="targetLang" class="lang-select">
+            <option value="English" selected>English</option>
+            <option value="French">French</option>
+            <option value="Spanish">Spanish</option>
+            <option value="Arabic">Arabic</option>
+            <option value="German">German</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="sidebar-bottom">
+        <button type="button" class="translate-btn" id="translateBtn" onclick="translatePages()">
+          Translate Manga
+        </button>
+        <div class="status-text" id="statusText">Ready</div>
+      </div>
+    </aside>
+
+    <main class="main-content" id="mainPanel">
+      <div id="panelBody" class="results-container">
+        <div class="hero-empty">
+          <div class="hero-badge">文A</div>
+          <h1>Manga Translator</h1>
+          <p>Upload one or more manga pages to translate text directly inside the picture.</p>
+        </div>
+      </div>
+    </main>
+  </div>
+
+  <script>
+    const MAX_FILES = 10;
+    const fileInput = document.getElementById("fileInput");
+    const dropzone = document.getElementById("dropzone");
+    const fileCounter = document.getElementById("fileCounter");
+    const selectedList = document.getElementById("selectedList");
+    const samplesGrid = document.getElementById("samplesGrid");
+    const targetLang = document.getElementById("targetLang");
+    const translateBtn = document.getElementById("translateBtn");
+    const statusText = document.getElementById("statusText");
+    const panelBody = document.getElementById("panelBody");
+
+    let queuedFiles = [];
+
+    function renderSamples() {
+      const sampleSvg = (title, line) => {
+        const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="240" height="240" viewBox="0 0 240 240">
+          <rect width="240" height="240" fill="#f8fafc"/>
+          <rect x="16" y="16" width="208" height="96" fill="#e2e8f0" stroke="#0f172a" stroke-width="3"/>
+          <rect x="16" y="124" width="208" height="100" fill="#ffffff" stroke="#0f172a" stroke-width="3"/>
+          <ellipse cx="165" cy="64" rx="46" ry="26" fill="#ffffff" stroke="#0f172a" stroke-width="2.5"/>
+          <text x="165" y="69" font-size="14" text-anchor="middle" fill="#0f172a" font-family="sans-serif">${line}</text>
+          <text x="28" y="160" font-size="13" fill="#334155" font-family="sans-serif">${title}</text>
+        </svg>`;
+        return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
+      };
+
+      const samples = [
+        { name: "sample_page_1.svg", title: "Panel 1", line: "おはよう！" },
+        { name: "sample_page_2.svg", title: "Panel 2", line: "行くぞ！" },
+        { name: "sample_page_3.svg", title: "Panel 3", line: "すごい！" }
+      ];
+
+      samples.forEach((s) => {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "sample-btn";
+        btn.title = `Load ${s.name}`;
+        const img = document.createElement("img");
+        img.src = sampleSvg(s.title, s.line);
+        img.alt = s.name;
+        btn.appendChild(img);
+        btn.addEventListener("click", async () => {
+          const resp = await fetch(img.src);
+          const blob = await resp.blob();
+          const file = new File([blob], s.name, { type: "image/svg+xml" });
+          addFiles([file]);
+        });
+        samplesGrid.appendChild(btn);
+      });
+    }
+
+    function addFiles(newFiles) {
+      for (const f of newFiles) {
+        if (queuedFiles.length >= MAX_FILES) break;
+        queuedFiles.push(f);
+      }
+      refreshSidebarFiles();
+    }
+
+    function removeQueuedFile(index) {
+      queuedFiles.splice(index, 1);
+      refreshSidebarFiles();
+    }
+
+    function refreshSidebarFiles() {
+      fileCounter.textContent = `${queuedFiles.length} / ${MAX_FILES}`;
+      selectedList.innerHTML = "";
+      queuedFiles.forEach((file, idx) => {
+        const item = document.createElement("div");
+        item.className = "selected-item";
+
+        const label = document.createElement("span");
+        label.className = "selected-name";
+        label.title = file.name;
+        label.textContent = `Page ${idx + 1}: ${file.name}`;
+
+        const delBtn = document.createElement("button");
+        delBtn.type = "button";
+        delBtn.className = "remove-btn";
+        delBtn.textContent = "Delete";
+        delBtn.addEventListener("click", () => removeQueuedFile(idx));
+
+        item.appendChild(label);
+        item.appendChild(delBtn);
+        selectedList.appendChild(item);
+      });
+    }
+
+    fileInput.addEventListener("change", () => {
+      if (fileInput.files && fileInput.files.length > 0) {
+        addFiles(Array.from(fileInput.files));
+        fileInput.value = "";
+      }
+    });
+
+    dropzone.addEventListener("dragover", (e) => {
+      e.preventDefault();
+      dropzone.classList.add("dragover");
+    });
+
+    dropzone.addEventListener("dragleave", () => {
+      dropzone.classList.remove("dragover");
+    });
+
+    dropzone.addEventListener("drop", (e) => {
+      e.preventDefault();
+      dropzone.classList.remove("dragover");
+      if (e.dataTransfer && e.dataTransfer.files.length > 0) {
+        addFiles(Array.from(e.dataTransfer.files));
+      }
+    });
+
+    function updatePanelInPlace(nodeOrHtml) {
+      if (typeof nodeOrHtml === "string") {
+        panelBody.innerHTML = nodeOrHtml;
+      } else {
+        panelBody.replaceChildren(nodeOrHtml);
+      }
+    }
+
+    async function translatePages() {
+      if (queuedFiles.length === 0) {
+        alert("Please select or drop at least one manga page first.");
+        return;
+      }
+
+      translateBtn.disabled = true;
+      statusText.textContent = `Translating ${queuedFiles.length} page(s) to ${targetLang.value}...`;
+      updatePanelInPlace(`<div class="page-card">Processing ${queuedFiles.length} page(s) with AI...</div>`);
+
+      try {
+        const formData = new FormData();
+        queuedFiles.forEach((file) => formData.append("files", file));
+        formData.append("target_language", targetLang.value);
+
+        const res = await fetch("/translate", {
+          method: "POST",
+          body: formData
+        });
+
+        if (!res.ok) {
+          throw new Error(`Server error: ${res.status}`);
+        }
+
+        const data = await res.json();
+        const fragment = document.createDocumentFragment();
+
+        const header = document.createElement("div");
+        header.className = "results-header";
+        header.innerHTML = `<h2>Translated Pages (${escapeHtml(data.target_language || targetLang.value)})</h2>`;
+        fragment.appendChild(header);
+
+        (data.pages || []).forEach((page, pageIdx) => {
+          const card = document.createElement("section");
+          card.className = "page-card";
+
+          const topBar = document.createElement("div");
+          topBar.className = "page-card-header";
+          topBar.innerHTML = `
+            <span class="page-card-title">Page ${pageIdx + 1}: ${escapeHtml(page.filename || "")}</span>
+            <span class="lang-pill">${escapeHtml(page.detected_language || "Manga")}</span>
+          `;
+          card.appendChild(topBar);
+
+          if (page.error) {
+            card.innerHTML += `<div class="page-error">Error on this page: ${escapeHtml(page.error)}</div>`;
+          } else {
+            const localFile = queuedFiles[pageIdx];
+            const img = document.createElement("img");
+            img.className = "translated-page-img";
+            img.alt = `Translated Page ${pageIdx + 1}`;
+            if (page.rendered_image_base64) {
+              img.src = `data:image/png;base64,${page.rendered_image_base64}`;
+            } else if (localFile) {
+              img.src = URL.createObjectURL(localFile);
+            }
+            card.appendChild(img);
+          }
+
+          fragment.appendChild(card);
+        });
+
+        updatePanelInPlace(fragment);
+        statusText.textContent = "Done";
+      } catch (err) {
+        statusText.textContent = "Failed";
+        updatePanelInPlace(`<div class="page-card"><div class="page-error">${escapeHtml(err.message)}</div></div>`);
+      } finally {
+        translateBtn.disabled = false;
+      }
+    }
+
+    function escapeHtml(value) {
+      const div = document.createElement("div");
+      div.textContent = value ?? "";
+      return div.innerHTML;
+    }
+
+    renderSamples();
+  </script>
+</body>
+</html>
